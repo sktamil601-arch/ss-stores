@@ -54,8 +54,8 @@ function cartView(){
  let h=`<div class="ov"><div class="dr"><div class="row"><h2 class="sp">Your cart</h2><button class="ghost" data-a="close">Close</button></div>`;
  if(!items.length)return h+`<div class="empty">Your cart is empty. Add something fresh.</div></div></div>`;
  h+=ms(tot())+items.map(p=>`<div class="ci"><span class="e">${pic(p)}</span><div class="t">${esc(p.name)}<small>${esc(p.unit)} · ${rs(p.price)}${off(p)?` <s>${rs(p.mrp)}</s>`:""}</small></div><div class="step"><button data-a="dec" data-v="${p.id}" aria-label="Remove one">−</button><span>${cart[p.id]}</span><button data-a="inc" data-v="${p.id}" aria-label="Add one">+</button></div></div>`).join("");
- const t=tot(),fee=fees(t);
- return h+`<div class="sum"><span>Items</span><span>${rs(t)}</span></div><div class="sum"><span>Delivery</span><span>${fee?rs(fee):"Free"}</span></div><div class="sum tot"><span>Total</span><span>${rs(t+fee)}</span></div><div class="f"><input id="cn" placeholder="Your name" autocomplete="name"><input id="cp" placeholder="Phone number" inputmode="tel" autocomplete="tel"><input id="ca" placeholder="Delivery address" autocomplete="street-address"></div><div class="err" id="ce"></div><button class="big" data-a="order">Order Now · ${rs(t+fee)}</button></div></div>`}
+ const t=tot(),fee=fees(t),sv=items.reduce((a,p)=>a+(p.mrp>p.price?(p.mrp-p.price)*cart[p.id]:0),0);
+ return h+`<div class="sum"><span>Items</span><span>${rs(t)}</span></div>${sv?`<div class="sum" style="color:var(--green);font-weight:700"><span>You save (vs MRP)</span><span>${rs(sv)}</span></div>`:""}<div class="sum"><span>Delivery</span><span>${fee?rs(fee):"Free"}</span></div><div class="sum tot"><span>Total</span><span>${rs(t+fee)}</span></div><div class="f"><input id="cn" placeholder="Your name" autocomplete="name"><input id="cp" placeholder="Phone number" inputmode="tel" autocomplete="tel"><input id="ca" placeholder="Delivery address" autocomplete="street-address"></div><div class="err" id="ce"></div><button class="big" data-a="order">Order Now · ${rs(t+fee)}</button></div></div>`}
 
 function shop(){
  prune();
@@ -122,11 +122,13 @@ $.addEventListener("click",async e=>{
   case"dec":cart[v]=(cart[v]||0)-1;if(cart[v]<=0)delete cart[v];break;
   case"order":{const nm=val("cn"),ph=val("cp"),ad=val("ca");
    if(!nm||ph.replace(/\D/g,"").length<10||!ad)return showErr("ce","Enter your name, a 10-digit phone number and your address.");
-   prune();const items=P.filter(p=>cart[p.id]).map(p=>({name:p.name,qty:cart[p.id],price:p.price}));
+   prune();const items=P.filter(p=>cart[p.id]).map(p=>({name:p.name,qty:cart[p.id],price:p.price,mrp:p.mrp||0}));
    if(!items.length){open=null;break}
    const s=items.reduce((x,i)=>x+i.price*i.qty,0),fe=fees(s),total=s+fe;
-   const lines=items.map((i,n)=>`${n+1}. ${i.name} x ${i.qty} = ₹${i.price*i.qty}`).join("\n");
-   const m=`*New Order - SS Stores*\nName: ${nm}\nPhone: ${ph}\nAddress: ${ad}\n\n${lines}\n\nItems: ₹${s}\nDelivery: ${fe?"₹"+fe:"Free"}\n*Total: ₹${total}*`;
+   const fit=(t,w)=>t.length>w?t.slice(0,w-1)+".":t.padEnd(w),row=(a,b,c,d,e)=>String(a).padEnd(2)+" "+b+" "+String(c).padStart(3)+" "+String(d).padStart(5)+" "+String(e).padStart(6),tr=(l,v)=>l.padEnd(18)+String(v).padStart(15),line="-".repeat(33);
+   const sv=items.reduce((x,i)=>x+(i.mrp>i.price?(i.mrp-i.price)*i.qty:0),0);
+   const table=[row("#",fit("Item",13),"Qty","Rate","Amt"),line].concat(items.map((i,n)=>row(n+1,fit(i.name,13),i.qty,i.price,i.price*i.qty)),[line,tr("Items total","₹"+s),tr("Delivery",fe?"₹"+fe:"Free")],sv?[tr("You saved","₹"+sv)]:[],[line,tr("TOTAL","₹"+total)]).join("\n");
+   const m="*New Order - SS Stores*\n\n*Customer*\nName: "+nm+"\nPhone: "+ph+"\nAddress: "+ad+"\n\n*Order details*\n```\n"+table+"\n```";
    wa=`https://wa.me/${WA}?text=${encodeURIComponent(m)}`;
    if(ready)addDoc(collection(db,"orders"),{name:nm,phone:ph,addr:ad,items,total,when:new Date().toLocaleString(),at:serverTimestamp()}).catch(()=>{});
    cart={};open="wa";break}
