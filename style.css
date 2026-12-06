@@ -175,3 +175,11 @@ footer h3{color:#fff;font-size:20px;margin-bottom:4px}
 .pe input:not([type=file]){flex:1;min-width:0;border:1px solid var(--bd);border-radius:10px;padding:8px 10px;background:#fff;font-weight:700}
 .pe>button:not(.ghost){background:var(--green);color:#fff;border-radius:10px;padding:9px 14px;font-weight:700}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* MRP, discount and owner-only cost */
+.pp{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 6px}.mrp{color:var(--gray);font-size:12px;font-weight:400}
+.off{position:absolute;top:14px;right:14px;background:var(--green);color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:2px 7px}.out .off{opacity:.4}
+.pe3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.pe3 label{font-size:11px;font-weight:700;color:var(--gray);display:flex;flex-direction:column;gap:4px}
+.pe3 input{width:100%;border:1px solid var(--bd);border-radius:10px;padding:8px;background:#fff;font-weight:700;color:var(--text)}
+.prof{flex:1;min-width:140px;font-size:12px;font-weight:700;color:var(--green)}

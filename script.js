@@ -13,11 +13,13 @@ const SEED=[["Ponni Rice","🍚",0,62,"1 kg"],["Wheat Flour","🌾",0,52,"1 kg"]
 
 const ready=!CFG.apiKey.startsWith("PASTE");
 let db,auth;if(ready){const app=initializeApp(CFG);db=getFirestore(app);auth=getAuth(app)}
-let P=[],S={fee:25,free:500},O=[],A=[],user=null,loaded=false,cart={},q="",cat="All",tab="inv",open=null,tm="",work=false,wf={},wa="";
+let P=[],COST={},S={fee:25,free:500},O=[],A=[],user=null,loaded=false,cart={},q="",cat="All",tab="inv",open=null,tm="",work=false,wf={},wa="";
 let view=location.hash==="#admin"?"admin":"shop";
 if(!ready){P=SEED.map((s,i)=>({id:"p"+(i+1),name:s[0],emoji:s[1],cat:CATS[s[2]][0],price:s[3],unit:s[4],inStock:i!==5&&i!==12,ord:i}));loaded=true} /* sample products shown until Firebase is connected */
 const $=document.getElementById("app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const off=p=>p.mrp>p.price?Math.round((p.mrp-p.price)/p.mrp*100):0;
+const prof=p=>{const c=COST[p.id],t=[];if(off(p))t.push(off(p)+"% off MRP");if(c!=null&&c!==""&&p.price>0){const g=p.price-c;t.push("Profit ₹"+g+" per item ("+Math.round(g/p.price*100)+"%)")}return t.join(" · ")||"Add MRP and purchase price to see discount and profit"};
 const rs=n=>"₹"+n,val=i=>document.getElementById(i).value.trim(),showErr=(i,t)=>{document.getElementById(i).textContent=t};
 const cnt=()=>P.reduce((n,p)=>n+(cart[p.id]||0),0),tot=()=>P.reduce((t,p)=>t+p.price*(cart[p.id]||0),0),fees=s=>s>=S.free?0:S.fee;
 const pic=p=>p.img?`<img src="${esc(p.img)}" alt="${esc(p.name)}">`:esc(p.emoji||"🛒");
@@ -30,9 +32,9 @@ function soft(){const t=document.activeElement&&document.activeElement.tagName;i
 if(ready){
  onSnapshot(collection(db,"products"),s=>{P=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.ord||0)-(b.ord||0));loaded=true;soft()},()=>{loaded=true;toast("Could not load products")});
  onSnapshot(doc(db,"settings","store"),s=>{if(s.exists())S={...S,...s.data()};soft()});
- let u1,u2;
- onAuthStateChanged(auth,u=>{user=u;u1&&u1();u2&&u2();O=[];A=[];
-  if(u){u1=onSnapshot(query(collection(db,"orders"),orderBy("at","desc")),s=>{O=s.docs.map(d=>d.data());soft()},()=>{});
+ let u1,u2,u3;
+ onAuthStateChanged(auth,u=>{user=u;u1&&u1();u2&&u2();u3&&u3();O=[];A=[];COST={};
+  if(u){u3=onSnapshot(collection(db,"costs"),s=>{COST={};s.docs.forEach(d=>{COST[d.id]=d.data().cost});soft()},()=>{});u1=onSnapshot(query(collection(db,"orders"),orderBy("at","desc")),s=>{O=s.docs.map(d=>d.data());soft()},()=>{});
         u2=onSnapshot(query(collection(db,"applications"),orderBy("at","desc")),s=>{A=s.docs.map(d=>d.data());soft()},()=>{})}
   render()});
 }
@@ -51,7 +53,7 @@ function cartView(){
  const items=P.filter(p=>cart[p.id]);
  let h=`<div class="ov"><div class="dr"><div class="row"><h2 class="sp">Your cart</h2><button class="ghost" data-a="close">Close</button></div>`;
  if(!items.length)return h+`<div class="empty">Your cart is empty. Add something fresh.</div></div></div>`;
- h+=ms(tot())+items.map(p=>`<div class="ci"><span class="e">${pic(p)}</span><div class="t">${esc(p.name)}<small>${esc(p.unit)} · ${rs(p.price)}</small></div><div class="step"><button data-a="dec" data-v="${p.id}" aria-label="Remove one">−</button><span>${cart[p.id]}</span><button data-a="inc" data-v="${p.id}" aria-label="Add one">+</button></div></div>`).join("");
+ h+=ms(tot())+items.map(p=>`<div class="ci"><span class="e">${pic(p)}</span><div class="t">${esc(p.name)}<small>${esc(p.unit)} · ${rs(p.price)}${off(p)?` <s>${rs(p.mrp)}</s>`:""}</small></div><div class="step"><button data-a="dec" data-v="${p.id}" aria-label="Remove one">−</button><span>${cart[p.id]}</span><button data-a="inc" data-v="${p.id}" aria-label="Add one">+</button></div></div>`).join("");
  const t=tot(),fee=fees(t);
  return h+`<div class="sum"><span>Items</span><span>${rs(t)}</span></div><div class="sum"><span>Delivery</span><span>${fee?rs(fee):"Free"}</span></div><div class="sum tot"><span>Total</span><span>${rs(t+fee)}</span></div><div class="f"><input id="cn" placeholder="Your name" autocomplete="name"><input id="cp" placeholder="Phone number" inputmode="tel" autocomplete="tel"><input id="ca" placeholder="Delivery address" autocomplete="street-address"></div><div class="err" id="ce"></div><button class="big" data-a="order">Order Now · ${rs(t+fee)}</button></div></div>`}
 
@@ -59,7 +61,7 @@ function shop(){
  prune();
  const list=P.filter(p=>(cat==="All"||p.cat===cat)&&p.name.toLowerCase().includes(q.toLowerCase())),c=CATS.find(x=>x[0]===cat),n=cnt();
  const card=p=>{const k=cart[p.id]||0,b=!p.inStock?`<button class="plus" disabled aria-label="Sold out">+</button>`:k?`<div class="step"><button data-a="dec" data-v="${p.id}" aria-label="Remove one">−</button><span>${k}</span><button data-a="inc" data-v="${p.id}" aria-label="Add one">+</button></div>`:`<button class="plus" data-a="inc" data-v="${p.id}" aria-label="Add ${esc(p.name)}">+</button>`;
-  return`<div class="pc${p.inStock?"":" out"}"><span class="org">${p.inStock?"In stock":"Sold out"}</span><div class="im">${pic(p)}</div><div class="in"><div class="nm">${esc(p.name)}</div><div class="un">${esc(p.unit)}</div><div class="pr"><b>${rs(p.price)}</b>${b}</div></div></div>`};
+  return`<div class="pc${p.inStock?"":" out"}"><span class="org">${p.inStock?"In stock":"Sold out"}</span>${off(p)?`<span class="off">${off(p)}% OFF</span>`:""}<div class="im">${pic(p)}</div><div class="in"><div class="nm">${esc(p.name)}</div><div class="un">${esc(p.unit)}</div><div class="pr"><div class="pp"><b>${rs(p.price)}</b>${off(p)?`<s class="mrp">${rs(p.mrp)}</s>`:""}</div>${b}</div></div></div>`};
  const catCards=CATS.map(x=>`<button class="product-card${x[0]===cat?" on":""}" data-a="cat" data-v="${esc(x[0])}"><div class="product-icon">${x[1]}</div><h3>${esc(x[0])}</h3><p>${esc(x[2])}</p></button>`).join("");
  return`<header class="header"><div class="logo"><span>ss</span><div><h1>SS Stores</h1><p>Sakthi Sarveswara Stores</p></div></div><nav><a href="#home">Home</a><a href="#products">Products</a><a href="#delivery">Delivery</a><a href="#contact">Contact</a><a href="#work-with-us">Work With Us</a></nav><div class="hbtns"><button class="ib" data-a="cart" aria-label="Open cart">🛒${n?`<span class="dot">${n}</span>`:""}</button><button class="ib" data-a="admin" aria-label="Owner login">👤</button></div></header>
 ${ready?"":`<div class="notice">⚙️ Firebase is not set up yet. Open script.js and paste your Firebase details at the top.</div>`}
@@ -83,9 +85,9 @@ function adminView(){
  const inN=P.filter(p=>p.inStock).length;
  h+=`<div class="sumbox"><div><b style="font-size:16px;color:var(--g2)">${inN} in stock · ${P.length-inN} sold out</b><p style="margin:2px 0 0">Switch a product off to stop customers buying it. Changes show on every phone straight away.</p></div></div>
 <div class="ab"><b class="full">Delivery settings</b><label for="sf">Delivery fee ₹</label><label for="sx">Free delivery from ₹</label><input class="fi" id="sf" type="number" min="0" value="${S.fee}"><input class="fi" id="sx" type="number" min="0" value="${S.free}"><button class="big full" data-a="sset">Save delivery settings</button></div>
-<div class="ab"><b class="full">Add a new product</b><input class="fi full" id="an" placeholder="Product name"><input class="fi" id="ae" placeholder="Emoji, e.g. 🥭" maxlength="4"><input class="fi" id="au" placeholder="Unit, e.g. 1 kg"><select class="fi" id="ac">${CATS.map(c=>`<option>${esc(c[0])}</option>`).join("")}</select><input class="fi" id="ap" type="number" min="1" placeholder="Price ₹"><label class="fi full" for="af">📷 Product photo (optional)</label><input class="fi full" id="af" type="file" accept="image/*"><button class="big full" data-a="addp">Add product</button></div>`;
+<div class="ab"><b class="full">Add a new product</b><input class="fi full" id="an" placeholder="Product name"><input class="fi" id="ae" placeholder="Emoji, e.g. 🥭" maxlength="4"><input class="fi" id="au" placeholder="Unit, e.g. 1 kg"><select class="fi" id="ac">${CATS.map(c=>`<option>${esc(c[0])}</option>`).join("")}</select><input class="fi" id="am" type="number" min="1" placeholder="MRP ₹"><input class="fi" id="ap" type="number" min="1" placeholder="Sale price ₹"><input class="fi" id="ak" type="number" min="0" placeholder="Purchase price ₹ (only you see)"><label class="fi full" for="af">📷 Product photo (optional)</label><input class="fi full" id="af" type="file" accept="image/*"><button class="big full" data-a="addp">Add product</button></div>`;
  if(loaded&&!P.length)h+=`<div class="empty">No products yet.<br><button class="big" data-a="seed" style="margin-top:10px">Add sample products</button></div>`;
- return h+P.map(p=>`<div class="ar"><div class="h"><div class="e">${pic(p)}</div><div class="t"><b>${esc(p.name)}</b><span>${esc(p.cat)} · ${esc(p.unit)}</span></div><span class="st ${p.inStock?"y":"n"}">${p.inStock?"In stock":"Sold out"}</span><button class="sw" role="switch" aria-checked="${!!p.inStock}" aria-label="In stock: ${esc(p.name)}" data-a="tog" data-v="${p.id}"></button></div><div class="pe"><label class="ph">📷 Photo<input type="file" accept="image/*" data-photo="${p.id}" hidden></label>${p.img?`<button class="ghost" data-a="rmimg" data-v="${p.id}">Remove photo</button>`:""}<button class="ghost" data-a="del" data-v="${p.id}">Delete</button></div><div class="pe"><label for="pr-${p.id}">Price ₹</label><input id="pr-${p.id}" type="number" min="1" value="${p.price}"><button data-a="price" data-v="${p.id}">Update</button></div></div>`).join("")+`</div>${nav()}`}
+ return h+P.map(p=>`<div class="ar"><div class="h"><div class="e">${pic(p)}</div><div class="t"><b>${esc(p.name)}</b><span>${esc(p.cat)} · ${esc(p.unit)}</span></div><span class="st ${p.inStock?"y":"n"}">${p.inStock?"In stock":"Sold out"}</span><button class="sw" role="switch" aria-checked="${!!p.inStock}" aria-label="In stock: ${esc(p.name)}" data-a="tog" data-v="${p.id}"></button></div><div class="pe"><label class="ph">📷 Photo<input type="file" accept="image/*" data-photo="${p.id}" hidden></label>${p.img?`<button class="ghost" data-a="rmimg" data-v="${p.id}">Remove photo</button>`:""}<button class="ghost" data-a="del" data-v="${p.id}">Delete</button></div><div class="pe3"><label>MRP ₹<input id="pm-${p.id}" type="number" min="1" value="${p.mrp||""}"></label><label>Sale price ₹<input id="pr-${p.id}" type="number" min="1" value="${p.price}"></label><label>Purchase ₹ (only you)<input id="pc-${p.id}" type="number" min="0" value="${COST[p.id]??""}"></label></div><div class="pe"><span class="prof">${prof(p)}</span><button data-a="price" data-v="${p.id}">Update prices</button></div></div>`).join("")+`</div>${nav()}`}
 
 function render(){
  const f=document.activeElement,id=f&&f.id,pos=f&&f.selectionStart,sy=scrollY,pg0=document.querySelector(".product-grid"),sl=pg0?pg0.scrollLeft:0;
@@ -141,12 +143,17 @@ $.addEventListener("click",async e=>{
   case"logout":await signOut(auth);return;
   case"tab":tab=v;break;
   case"tog":await updateDoc(doc(db,"products",v),{inStock:!pr.inStock});return toast(pr.name+(pr.inStock?" marked sold out":" is now in stock"));
-  case"price":{const n=parseInt(document.getElementById("pr-"+v).value,10);if(!(n>0))return toast("Enter a price above 0");await updateDoc(doc(db,"products",v),{price:n});return toast(pr.name+" price set to "+rs(n))}
+  case"price":{const n=parseInt(document.getElementById("pr-"+v).value,10),m=parseInt(document.getElementById("pm-"+v).value,10),k=document.getElementById("pc-"+v).value;
+   if(!(n>0))return toast("Enter a sale price above 0");
+   if(m&&m<n)return toast("MRP must be the same as or more than the sale price");
+   await updateDoc(doc(db,"products",v),{price:n,mrp:m>0?m:0});
+   if(k!==""&&parseFloat(k)>=0)await setDoc(doc(db,"costs",v),{cost:parseFloat(k)});
+   return toast(pr.name+" prices updated")}
   case"sset":{const fee=parseInt(val("sf"),10),free=parseInt(val("sx"),10);if(!(fee>=0)||!(free>=0))return toast("Enter valid amounts");await setDoc(doc(db,"settings","store"),{fee,free});return toast("Delivery settings saved")}
-  case"addp":{const n=val("an"),p=parseInt(val("ap"),10);if(!n||!(p>0))return toast("Enter a name and a price");
-   const d={name:n,emoji:val("ae")||"🛒",cat:document.getElementById("ac").value,price:p,unit:val("au")||"1 pc",inStock:true,ord:-Date.now()},f=document.getElementById("af").files[0];
-   if(f)d.img=await shrink(f);await addDoc(collection(db,"products"),d);return toast("Product added")}
-  case"del":if(confirm("Delete this product?")){await deleteDoc(doc(db,"products",v));toast("Product deleted")}return;
+  case"addp":{const n=val("an"),p=parseInt(val("ap"),10),mm=parseInt(val("am"),10),kk=val("ak");if(!n||!(p>0))return toast("Enter a name and a sale price");if(mm&&mm<p)return toast("MRP must be the same as or more than the sale price");
+   const d={name:n,emoji:val("ae")||"🛒",cat:document.getElementById("ac").value,price:p,mrp:mm>0?mm:0,unit:val("au")||"1 pc",inStock:true,ord:-Date.now()},f=document.getElementById("af").files[0];
+   if(f)d.img=await shrink(f);const ref=await addDoc(collection(db,"products"),d);if(kk!==""&&parseFloat(kk)>=0)await setDoc(doc(db,"costs",ref.id),{cost:parseFloat(kk)});return toast("Product added")}
+  case"del":if(confirm("Delete this product?")){await deleteDoc(doc(db,"products",v));await deleteDoc(doc(db,"costs",v)).catch(()=>{});toast("Product deleted")}return;
   case"rmimg":await updateDoc(doc(db,"products",v),{img:""});return;
   case"seed":for(let i=0;i<SEED.length;i++){const s=SEED[i];await setDoc(doc(db,"products","p"+(i+1)),{name:s[0],emoji:s[1],cat:CATS[s[2]][0],price:s[3],unit:s[4],inStock:true,ord:i})}return toast("Sample products added");
  }}catch(err){console.error(err);return toast("Something went wrong. Please try again.")}
