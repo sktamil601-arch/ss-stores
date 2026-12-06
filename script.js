@@ -13,13 +13,14 @@ const SEED=[["Ponni Rice","🍚",0,62,"1 kg"],["Wheat Flour","🌾",0,52,"1 kg"]
 
 const ready=!CFG.apiKey.startsWith("PASTE");
 let db,auth;if(ready){const app=initializeApp(CFG);db=getFirestore(app);auth=getAuth(app)}
-let P=[],COST={},S={fee:25,free:500},O=[],A=[],user=null,loaded=false,cart={},q="",cat="All",tab="inv",open=null,tm="",work=false,wf={},wa="";
+let P=[],COST={},S={fee:25,free:500},O=[],A=[],user=null,loaded=false,cart={},q="",cat="All",tab="inv",open=null,tm="",work=false,wf={},wa="",savedAmt=0;
 let view=location.hash==="#admin"?"admin":"shop";
 if(!ready){P=SEED.map((s,i)=>({id:"p"+(i+1),name:s[0],emoji:s[1],cat:CATS[s[2]][0],price:s[3],unit:s[4],inStock:i!==5&&i!==12,ord:i}));loaded=true} /* sample products shown until Firebase is connected */
 const $=document.getElementById("app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const off=p=>p.mrp>p.price?Math.round((p.mrp-p.price)/p.mrp*100):0;
 const prof=p=>{const c=COST[p.id],t=[];if(off(p))t.push(off(p)+"% off MRP");if(c!=null&&c!==""&&p.price>0){const g=p.price-c;t.push("Profit ₹"+g+" per item ("+Math.round(g/p.price*100)+"%)")}return t.join(" · ")||"Add MRP and purchase price to see discount and profit"};
+const svOf=a=>(a||[]).reduce((x,i)=>x+(i.mrp>i.price?(i.mrp-i.price)*i.qty:0),0);
 const rs=n=>"₹"+n,val=i=>document.getElementById(i).value.trim(),showErr=(i,t)=>{document.getElementById(i).textContent=t};
 const cnt=()=>P.reduce((n,p)=>n+(cart[p.id]||0),0),tot=()=>P.reduce((t,p)=>t+p.price*(cart[p.id]||0),0),fees=s=>s>=S.free?0:S.fee;
 const pic=p=>p.img?`<img src="${esc(p.img)}" alt="${esc(p.name)}">`:esc(p.emoji||"🛒");
@@ -54,8 +55,8 @@ function cartView(){
  let h=`<div class="ov"><div class="dr"><div class="row"><h2 class="sp">Your cart</h2><button class="ghost" data-a="close">Close</button></div>`;
  if(!items.length)return h+`<div class="empty">Your cart is empty. Add something fresh.</div></div></div>`;
  h+=ms(tot())+items.map(p=>`<div class="ci"><span class="e">${pic(p)}</span><div class="t">${esc(p.name)}<small>${esc(p.unit)} · ${rs(p.price)}${off(p)?` <s>${rs(p.mrp)}</s>`:""}</small></div><div class="step"><button data-a="dec" data-v="${p.id}" aria-label="Remove one">−</button><span>${cart[p.id]}</span><button data-a="inc" data-v="${p.id}" aria-label="Add one">+</button></div></div>`).join("");
- const t=tot(),fee=fees(t),sv=items.reduce((a,p)=>a+(p.mrp>p.price?(p.mrp-p.price)*cart[p.id]:0),0);
- return h+`<div class="sum"><span>Items</span><span>${rs(t)}</span></div>${sv?`<div class="sum" style="color:var(--green);font-weight:700"><span>You save (vs MRP)</span><span>${rs(sv)}</span></div>`:""}<div class="sum"><span>Delivery</span><span>${fee?rs(fee):"Free"}</span></div><div class="sum tot"><span>Total</span><span>${rs(t+fee)}</span></div><div class="f"><input id="cn" placeholder="Your name" autocomplete="name"><input id="cp" placeholder="Phone number" inputmode="tel" autocomplete="tel"><input id="ca" placeholder="Delivery address" autocomplete="street-address"></div><div class="err" id="ce"></div><button class="big" data-a="order">Order Now · ${rs(t+fee)}</button></div></div>`}
+ const t=tot(),fee=fees(t),sv=items.reduce((a,p)=>a+(p.mrp>p.price?(p.mrp-p.price)*cart[p.id]:0),0),mt=t+sv;
+ return h+`<div class="sum"><span>Items</span><span>${sv?`<s class="mrp">${rs(mt)}</s> `:""}${rs(t)}</span></div>${sv?`<div class="savebox">🎉 You save ${rs(sv)} on this order!</div>`:""}<div class="sum"><span>Delivery</span><span>${fee?rs(fee):"Free"}</span></div><div class="sum tot"><span>Total</span><span>${rs(t+fee)}</span></div><div class="f"><input id="cn" placeholder="Your name" autocomplete="name"><input id="cp" placeholder="Phone number" inputmode="tel" autocomplete="tel"><input id="ca" placeholder="Delivery address" autocomplete="street-address"></div><div class="err" id="ce"></div><button class="big" data-a="order">Order Now · ${rs(t+fee)}</button></div></div>`}
 
 function shop(){
  prune();
@@ -75,13 +76,13 @@ ${!loaded&&ready?`<div class="empty">Loading products…</div>`:!list.length?`<d
 ${info()}</main>
 ${n?`<button class="bar" data-a="cart"><span>${n} item${n>1?"s":""}</span><span>View cart · ${rs(tot())}</span><i class="mb"><u style="width:${S.free?Math.min(100,Math.round(tot()/S.free*100)):100}%"></u></i></button>`:""}
 ${open==="cart"?cartView():""}
-${open==="wa"?`<div class="ov" data-a="close"><div class="dr"><div class="empty"><div style="font-size:54px">💬</div><h2>Almost done</h2><p style="margin-bottom:14px">Tap the button to send this to the store owner on WhatsApp.</p><a class="primary-button" target="_blank" rel="noopener" href="${esc(wa)}">Send on WhatsApp</a><br><button class="ghost" data-a="close" style="margin-top:10px">Close</button></div></div></div>`:""}`}
+${open==="wa"?`<div class="ov" data-a="close"><div class="dr"><div class="empty"><div style="font-size:54px">💬</div><h2>Almost done</h2>${savedAmt?`<p style="font-weight:700;color:var(--green);margin-bottom:8px">🎉 You saved ${rs(savedAmt)} on this order!</p>`:""}<p style="margin-bottom:14px">Tap the button to send this to the store owner on WhatsApp.</p><a class="primary-button" target="_blank" rel="noopener" href="${esc(wa)}">Send on WhatsApp</a><br><button class="ghost" data-a="close" style="margin-top:10px">Close</button></div></div></div>`:""}`}
 
 function adminView(){
  if(!user)return`<div class="wrap"><div class="login"><div class="brand"><div class="leaf">ss</div>SS Stores</div><h2 style="margin:14px 0 2px">Owner login</h2><p style="color:var(--mu);margin-top:0">Sign in with your phone number to manage stock and prices.</p><div class="f"><input id="lp" placeholder="Phone number" inputmode="tel" autocomplete="username"><input id="lw" type="password" placeholder="Password" autocomplete="current-password"></div><div class="err" id="le"></div><button class="big" data-a="login">Sign in</button><button class="ghost" data-a="shop" style="width:100%;margin-top:10px">Back to store</button></div></div>${nav()}`;
  let h=`<div class="wrap"><div class="top"><div class="brand"><div class="leaf">ss</div>Owner dashboard</div><div class="sp"></div><button class="ghost" data-a="shop">View store</button><button class="ghost" data-a="logout">Log out</button></div><div class="tabs"><button class="tab${tab==="inv"?" on":""}" data-a="tab" data-v="inv">Inventory</button><button class="tab${tab==="ord"?" on":""}" data-a="tab" data-v="ord">Orders (${O.length})</button><button class="tab${tab==="app"?" on":""}" data-a="tab" data-v="app">Applications (${A.length})</button></div>`;
  if(tab==="app")return h+(A.length?A.map(o=>`<div class="ord"><b>${esc(o.name)}</b> · ${esc(o.phone)}<br>Age ${esc(o.age)} · ${esc(o.area)} · ${esc(o.avail)}<br><span style="color:var(--mu)">${esc(o.exp)}</span><br><span style="color:var(--mu)">${esc(o.when)}</span></div>`).join(""):`<div class="empty">No job applications yet.</div>`)+`</div>${nav()}`;
- if(tab==="ord")return h+(O.length?O.map(o=>`<div class="ord"><b>${esc(o.name)}</b> · ${esc(o.phone)}<br><span style="color:var(--mu)">${esc(o.addr)}</span><br>${(o.items||[]).map(i=>`${esc(i.name)} × ${i.qty}`).join(", ")}<br><b>${rs(o.total)}</b> <span style="color:var(--mu)">· ${esc(o.when)}</span></div>`).join(""):`<div class="empty">No orders yet. New customer orders show up here.</div>`)+`</div>${nav()}`;
+ if(tab==="ord")return h+(O.length?O.map(o=>`<div class="ord"><b>${esc(o.name)}</b> · ${esc(o.phone)}<br><span style="color:var(--mu)">${esc(o.addr)}</span><br>${(o.items||[]).map(i=>`${esc(i.name)} × ${i.qty} — ${i.mrp>i.price?`<s>${rs(i.mrp*i.qty)}</s> `:""}${rs(i.price*i.qty)}`).join("<br>")}${svOf(o.items)?`<br><b style="color:var(--green)">Customer saved ${rs(svOf(o.items))}</b>`:""}<br><b>Total ${rs(o.total)}</b> <span style="color:var(--mu)">· ${esc(o.when)}</span></div>`).join(""):`<div class="empty">No orders yet. New customer orders show up here.</div>`)+`</div>${nav()}`;
  const inN=P.filter(p=>p.inStock).length;
  h+=`<div class="sumbox"><div><b style="font-size:16px;color:var(--g2)">${inN} in stock · ${P.length-inN} sold out</b><p style="margin:2px 0 0">Switch a product off to stop customers buying it. Changes show on every phone straight away.</p></div></div>
 <div class="ab"><b class="full">Delivery settings</b><label for="sf">Delivery fee ₹</label><label for="sx">Free delivery from ₹</label><input class="fi" id="sf" type="number" min="0" value="${S.fee}"><input class="fi" id="sx" type="number" min="0" value="${S.free}"><button class="big full" data-a="sset">Save delivery settings</button></div>
@@ -126,7 +127,7 @@ $.addEventListener("click",async e=>{
    if(!items.length){open=null;break}
    const s=items.reduce((x,i)=>x+i.price*i.qty,0),fe=fees(s),total=s+fe;
    const fit=(t,w)=>t.length>w?t.slice(0,w-1)+".":t.padEnd(w),row=(a,b,c,d,e)=>String(a).padEnd(2)+" "+b+" "+String(c).padStart(3)+" "+String(d).padStart(5)+" "+String(e).padStart(6),tr=(l,v)=>l.padEnd(18)+String(v).padStart(15),line="-".repeat(33);
-   const sv=items.reduce((x,i)=>x+(i.mrp>i.price?(i.mrp-i.price)*i.qty:0),0);
+   const sv=svOf(items);savedAmt=sv;
    const table=[row("#",fit("Item",13),"Qty","Rate","Amt"),line].concat(items.map((i,n)=>row(n+1,fit(i.name,13),i.qty,i.price,i.price*i.qty)),[line,tr("Items total","₹"+s),tr("Delivery",fe?"₹"+fe:"Free")],sv?[tr("You saved","₹"+sv)]:[],[line,tr("TOTAL","₹"+total)]).join("\n");
    const m="*New Order - SS Stores*\n\n*Customer*\nName: "+nm+"\nPhone: "+ph+"\nAddress: "+ad+"\n\n*Order details*\n```\n"+table+"\n```";
    wa=`https://wa.me/${WA}?text=${encodeURIComponent(m)}`;
