@@ -187,3 +187,5 @@ footer h3{color:#fff;font-size:20px;margin-bottom:4px}
 :root{--mu:#647067}
 .savebox{background:var(--green-light);border:1px solid #d2e8da;color:var(--green);font-weight:700;border-radius:12px;padding:10px 12px;margin:8px 0;text-align:center}
 .sum s.mrp{color:var(--gray);font-weight:400}
+
+.locbtn{width:100%;margin-top:4px}

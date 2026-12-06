@@ -13,7 +13,7 @@ const SEED=[["Ponni Rice","🍚",0,62,"1 kg"],["Wheat Flour","🌾",0,52,"1 kg"]
 
 const ready=!CFG.apiKey.startsWith("PASTE");
 let db,auth;if(ready){const app=initializeApp(CFG);db=getFirestore(app);auth=getAuth(app)}
-let P=[],COST={},S={fee:25,free:500},O=[],A=[],user=null,loaded=false,cart={},q="",cat="All",tab="inv",open=null,tm="",work=false,wf={},wa="",savedAmt=0;
+let P=[],COST={},S={fee:25,free:500},O=[],A=[],user=null,loaded=false,cart={},q="",cat="All",tab="inv",open=null,tm="",work=false,wf={},wa="",savedAmt=0,loc=null;
 let view=location.hash==="#admin"?"admin":"shop";
 if(!ready){P=SEED.map((s,i)=>({id:"p"+(i+1),name:s[0],emoji:s[1],cat:CATS[s[2]][0],price:s[3],unit:s[4],inStock:i!==5&&i!==12,ord:i}));loaded=true} /* sample products shown until Firebase is connected */
 const $=document.getElementById("app");
@@ -56,7 +56,7 @@ function cartView(){
  if(!items.length)return h+`<div class="empty">Your cart is empty. Add something fresh.</div></div></div>`;
  h+=ms(tot())+items.map(p=>`<div class="ci"><span class="e">${pic(p)}</span><div class="t">${esc(p.name)}<small>${esc(p.unit)} · ${rs(p.price)}${off(p)?` <s>${rs(p.mrp)}</s>`:""}</small></div><div class="step"><button data-a="dec" data-v="${p.id}" aria-label="Remove one">−</button><span>${cart[p.id]}</span><button data-a="inc" data-v="${p.id}" aria-label="Add one">+</button></div></div>`).join("");
  const t=tot(),fee=fees(t),sv=items.reduce((a,p)=>a+(p.mrp>p.price?(p.mrp-p.price)*cart[p.id]:0),0),mt=t+sv;
- return h+`<div class="sum"><span>Items</span><span>${sv?`<s class="mrp">${rs(mt)}</s> `:""}${rs(t)}</span></div>${sv?`<div class="savebox">🎉 You save ${rs(sv)} on this order!</div>`:""}<div class="sum"><span>Delivery</span><span>${fee?rs(fee):"Free"}</span></div><div class="sum tot"><span>Total</span><span>${rs(t+fee)}</span></div><div class="f"><input id="cn" placeholder="Your name" autocomplete="name"><input id="cp" placeholder="Phone number" inputmode="tel" autocomplete="tel"><input id="ca" placeholder="Delivery address" autocomplete="street-address"></div><div class="err" id="ce"></div><button class="big" data-a="order">Order Now · ${rs(t+fee)}</button></div></div>`}
+ return h+`<div class="sum"><span>Items</span><span>${sv?`<s class="mrp">${rs(mt)}</s> `:""}${rs(t)}</span></div>${sv?`<div class="savebox">🎉 You save ${rs(sv)} on this order!</div>`:""}<div class="sum"><span>Delivery</span><span>${fee?rs(fee):"Free"}</span></div><div class="sum tot"><span>Total</span><span>${rs(t+fee)}</span></div><div class="f"><input id="cn" placeholder="Your name" autocomplete="name"><input id="cp" placeholder="Phone number" inputmode="tel" autocomplete="tel"><input id="ca" placeholder="Delivery address" autocomplete="street-address"></div><button class="ghost locbtn" id="locb" data-a="loc">${loc?"✅ Location added (tap to update)":"📍 Share my location"}</button><p class="subt" id="locst" style="text-align:left;margin:6px 0 4px">${loc?"Your location will be sent to the store with your order.":"Optional, but it helps us find your home faster. Used only for this delivery."}</p><div class="err" id="ce"></div><button class="big" data-a="order">Order Now · ${rs(t+fee)}</button></div></div>`}
 
 function shop(){
  prune();
@@ -82,7 +82,7 @@ function adminView(){
  if(!user)return`<div class="wrap"><div class="login"><div class="brand"><div class="leaf">ss</div>SS Stores</div><h2 style="margin:14px 0 2px">Owner login</h2><p style="color:var(--mu);margin-top:0">Sign in with your phone number to manage stock and prices.</p><div class="f"><input id="lp" placeholder="Phone number" inputmode="tel" autocomplete="username"><input id="lw" type="password" placeholder="Password" autocomplete="current-password"></div><div class="err" id="le"></div><button class="big" data-a="login">Sign in</button><button class="ghost" data-a="shop" style="width:100%;margin-top:10px">Back to store</button></div></div>${nav()}`;
  let h=`<div class="wrap"><div class="top"><div class="brand"><div class="leaf">ss</div>Owner dashboard</div><div class="sp"></div><button class="ghost" data-a="shop">View store</button><button class="ghost" data-a="logout">Log out</button></div><div class="tabs"><button class="tab${tab==="inv"?" on":""}" data-a="tab" data-v="inv">Inventory</button><button class="tab${tab==="ord"?" on":""}" data-a="tab" data-v="ord">Orders (${O.length})</button><button class="tab${tab==="app"?" on":""}" data-a="tab" data-v="app">Applications (${A.length})</button></div>`;
  if(tab==="app")return h+(A.length?A.map(o=>`<div class="ord"><b>${esc(o.name)}</b> · ${esc(o.phone)}<br>Age ${esc(o.age)} · ${esc(o.area)} · ${esc(o.avail)}<br><span style="color:var(--mu)">${esc(o.exp)}</span><br><span style="color:var(--mu)">${esc(o.when)}</span></div>`).join(""):`<div class="empty">No job applications yet.</div>`)+`</div>${nav()}`;
- if(tab==="ord")return h+(O.length?O.map(o=>`<div class="ord"><b>${esc(o.name)}</b> · ${esc(o.phone)}<br><span style="color:var(--mu)">${esc(o.addr)}</span><br>${(o.items||[]).map(i=>`${esc(i.name)} × ${i.qty} — ${i.mrp>i.price?`<s>${rs(i.mrp*i.qty)}</s> `:""}${rs(i.price*i.qty)}`).join("<br>")}${svOf(o.items)?`<br><b style="color:var(--green)">Customer saved ${rs(svOf(o.items))}</b>`:""}<br><b>Total ${rs(o.total)}</b> <span style="color:var(--mu)">· ${esc(o.when)}</span></div>`).join(""):`<div class="empty">No orders yet. New customer orders show up here.</div>`)+`</div>${nav()}`;
+ if(tab==="ord")return h+(O.length?O.map(o=>`<div class="ord"><b>${esc(o.name)}</b> · ${esc(o.phone)}<br><span style="color:var(--mu)">${esc(o.addr)}</span><br>${(o.items||[]).map(i=>`${esc(i.name)} × ${i.qty} — ${i.mrp>i.price?`<s>${rs(i.mrp*i.qty)}</s> `:""}${rs(i.price*i.qty)}`).join("<br>")}${svOf(o.items)?`<br><b style="color:var(--green)">Customer saved ${rs(svOf(o.items))}</b>`:""}<br><b>Total ${rs(o.total)}</b> <span style="color:var(--mu)">· ${esc(o.when)}</span>${o.loc?`<br><a class="btn" style="margin-top:8px;padding:10px 16px;font-size:13px" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${o.loc.lat},${o.loc.lng}">📍 Open customer location (directions)</a>`:""}</div>`).join(""):`<div class="empty">No orders yet. New customer orders show up here.</div>`)+`</div>${nav()}`;
  const inN=P.filter(p=>p.inStock).length;
  h+=`<div class="sumbox"><div><b style="font-size:16px;color:var(--g2)">${inN} in stock · ${P.length-inN} sold out</b><p style="margin:2px 0 0">Switch a product off to stop customers buying it. Changes show on every phone straight away.</p></div></div>
 <div class="ab"><b class="full">Delivery settings</b><label for="sf">Delivery fee ₹</label><label for="sx">Free delivery from ₹</label><input class="fi" id="sf" type="number" min="0" value="${S.fee}"><input class="fi" id="sx" type="number" min="0" value="${S.free}"><button class="big full" data-a="sset">Save delivery settings</button></div>
@@ -101,7 +101,7 @@ function go(v){view=v;open=null;history.replaceState(null,"",v==="admin"?"#admin
 addEventListener("hashchange",()=>{const v=location.hash==="#admin"?"admin":"shop";if(v!==view){view=v;open=null;render()}});
 
 /* ---------- events ---------- */
-const wcap=e=>{const i=e.target.id;if(i&&i.length===2&&i[0]==="w")wf[i]=e.target.value};
+const wcap=e=>{const i=e.target.id;if(i&&i.length===2&&(i[0]==="w"||i[0]==="c"))wf[i]=e.target.value};
 $.addEventListener("input",e=>{wcap(e);if(e.target.id==="q"){q=e.target.value;render()}});
 $.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.id==="lw"||e.target.id==="lp")){const b=$.querySelector('[data-a="login"]');b&&b.click()}});
 $.addEventListener("change",async e=>{wcap(e);const id=e.target.dataset&&e.target.dataset.photo;
@@ -121,6 +121,13 @@ $.addEventListener("click",async e=>{
   case"close":open=null;break;
   case"inc":if(pr&&pr.inStock)cart[v]=(cart[v]||0)+1;break;
   case"dec":cart[v]=(cart[v]||0)-1;if(cart[v]<=0)delete cart[v];break;
+  case"loc":{const b=document.getElementById("locb"),st=document.getElementById("locst");
+   if(!navigator.geolocation){if(st)st.textContent="This phone or browser cannot share location. Please type your full address.";return}
+   if(b)b.textContent="Getting your location…";
+   try{const p=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+    loc={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6)};if(b)b.textContent="✅ Location added (tap to update)";if(st)st.textContent="Your location will be sent to the store with your order."}
+   catch(err){loc=null;if(b)b.textContent="📍 Share my location";if(st)st.textContent=err&&err.code===1?"Location permission was denied. Please allow it in your browser settings, or type your full address.":"Could not get your location. Please type your full address."}
+   return}
   case"order":{const nm=val("cn"),ph=val("cp"),ad=val("ca");
    if(!nm||ph.replace(/\D/g,"").length<10||!ad)return showErr("ce","Enter your name, a 10-digit phone number and your address.");
    prune();const items=P.filter(p=>cart[p.id]).map(p=>({name:p.name,qty:cart[p.id],price:p.price,mrp:p.mrp||0}));
@@ -129,10 +136,10 @@ $.addEventListener("click",async e=>{
    const fit=(t,w)=>t.length>w?t.slice(0,w-1)+".":t.padEnd(w),row=(a,b,c,d,e)=>String(a).padEnd(2)+" "+b+" "+String(c).padStart(3)+" "+String(d).padStart(5)+" "+String(e).padStart(6),tr=(l,v)=>l.padEnd(18)+String(v).padStart(15),line="-".repeat(33);
    const sv=svOf(items);savedAmt=sv;
    const table=[row("#",fit("Item",13),"Qty","Rate","Amt"),line].concat(items.map((i,n)=>row(n+1,fit(i.name,13),i.qty,i.price,i.price*i.qty)),[line,tr("Items total","₹"+s),tr("Delivery",fe?"₹"+fe:"Free")],sv?[tr("You saved","₹"+sv)]:[],[line,tr("TOTAL","₹"+total)]).join("\n");
-   const m="*New Order - SS Stores*\n\n*Customer*\nName: "+nm+"\nPhone: "+ph+"\nAddress: "+ad+"\n\n*Order details*\n```\n"+table+"\n```";
+   const m="*New Order - SS Stores*\n\n*Customer*\nName: "+nm+"\nPhone: "+ph+"\nAddress: "+ad+(loc?"\nLocation: https://www.google.com/maps?q="+loc.lat+","+loc.lng:"")+"\n\n*Order details*\n```\n"+table+"\n```";
    wa=`https://wa.me/${WA}?text=${encodeURIComponent(m)}`;
-   if(ready)addDoc(collection(db,"orders"),{name:nm,phone:ph,addr:ad,items,total,when:new Date().toLocaleString(),at:serverTimestamp()}).catch(()=>{});
-   cart={};open="wa";break}
+   if(ready)addDoc(collection(db,"orders"),{name:nm,phone:ph,addr:ad,loc:loc||null,items,total,when:new Date().toLocaleString(),at:serverTimestamp()}).catch(()=>{});
+   cart={};wf={};loc=null;open="wa";break}
   case"wopen":work=true;render();{const s=document.getElementById("work-with-us");s&&s.scrollIntoView({behavior:"smooth"})}return;
   case"wclose":work=false;break;
   case"apply":{const g=val,o={name:g("wn"),phone:g("wp"),age:g("wa"),area:g("wr"),exp:g("we"),avail:g("wv"),when:new Date().toLocaleString(),at:serverTimestamp()};
