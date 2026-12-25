@@ -189,3 +189,7 @@ footer h3{color:#fff;font-size:20px;margin-bottom:4px}
 .sum s.mrp{color:var(--gray);font-weight:400}
 
 .locbtn{width:100%;margin-top:4px}
+
+.payopt{margin:10px 0 4px}.payopt>b{display:block;margin-bottom:2px}
+.po{display:flex;gap:10px;align-items:center;padding:11px 12px;border:1px solid var(--bd);border-radius:10px;background:#fff;margin-top:6px;font-weight:700;cursor:pointer}
+.po input{width:auto;accent-color:var(--green)}
